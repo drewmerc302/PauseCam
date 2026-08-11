@@ -525,7 +525,12 @@ final class CameraController: NSObject, ObservableObject {
     private func beginWriting(captureAngle: CGFloat?) {
         guard writer == nil else { return }
         do {
-            let url = FileManager.default.temporaryDirectory
+            // iOS can purge tmp/ (including the directory itself) while the app
+            // isn't running. AVAssetWriter fails with NSURLErrorFileDoesNotExist
+            // if the containing directory is missing, so recreate it first.
+            let directory = FileManager.default.temporaryDirectory
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory
                 .appendingPathComponent("PauseCam-\(UUID().uuidString)")
                 .appendingPathExtension("mov")
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -679,6 +684,11 @@ final class CameraController: NSObject, ObservableObject {
     /// and refreshes the thumbnail.
     private func retainLastClip(from url: URL) {
         let fileManager = FileManager.default
+        // Caches/ is purgeable too; recreate it before moving the clip in.
+        try? fileManager.createDirectory(
+            at: Self.lastClipURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try? fileManager.removeItem(at: Self.lastClipURL)
         do {
             try fileManager.moveItem(at: url, to: Self.lastClipURL)
